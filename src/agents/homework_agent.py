@@ -550,7 +550,7 @@ class HomeworkAgent:
 
         self.last_score = self._extract_score(full_content)
 
-    def _extract_score(self, text: str) -> int:
+    def _extract_score(self, text: str) -> Optional[int]:
         patterns = [
             r"总分[：:]\s*(\d+)\s*/\s*100",
             r"总分[：:]\s*(\d+)",
@@ -564,7 +564,7 @@ class HomeworkAgent:
                     return int(match.group(1))
                 except ValueError:
                     continue
-        return 85
+        return None
 
 
 # 单例

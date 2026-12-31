@@ -226,7 +226,11 @@ const app = createApp({
 
                 if (response.data && response.data.result) {
                     correctionResult.value = response.data.result;
-                    showMessage('批改完成', 'success');
+                    if (response.data.is_example) {
+                        showMessage('本次未能完成批改，仅展示示例报告，未写入历史记录。', 'warning');
+                    } else {
+                        showMessage('批改完成', 'success');
+                    }
                 } else if (response.data && typeof response.data === 'string') {
                     correctionResult.value = response.data;
                     showMessage('批改完成', 'success');
