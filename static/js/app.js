@@ -39,6 +39,7 @@ const app = createApp({
 
         // 训练状态
         const trainingActive = ref(false);
+        const trainingTitle = ref('随机训练');
         const trainingCount = ref(5);
         const trainingQuestions = ref([]);
         const trainingChecked = ref(false);
@@ -548,9 +549,38 @@ const app = createApp({
                 return;
             }
             const count = Math.min(trainingCount.value, questionBank.value.length);
-            const shuffled = shuffleArray(questionBank.value).slice(0, count);
-            trainingQuestions.value = shuffled.map(q => ({
-                ...q,
+            beginSession(shuffleArray(questionBank.value).slice(0, count), '随机训练');
+        }
+
+        function historyMistakes(item) {
+            return (item.details || []).filter(q =>
+                q.is_correct === false && q.question_text?.trim() && q.standard_answer?.trim()
+            );
+        }
+
+        function reviewHistory(item) {
+            if (trainingActive.value) {
+                showMessage('请先结束当前训练，再开始新的错题复习', 'warning');
+                return;
+            }
+            const questions = historyMistakes(item);
+            if (!questions.length) return;
+            beginSession(questions, '批改错题复习');
+            activeNav.value = 'training';
+        }
+
+        function retryMistakes() {
+            if (!trainingChecked.value) return;
+            const missed = trainingQuestions.value.filter(q => !q._isCorrect);
+            if (missed.length) beginSession(missed, '错题重练');
+        }
+
+        function beginSession(questions, title) {
+            trainingTitle.value = title;
+            trainingQuestions.value = questions.map(q => ({
+                question_text: q.question_text,
+                standard_answer: q.standard_answer,
+                analysis: q.analysis,
                 _userAnswer: '',
                 _isCorrect: false
             }));
@@ -728,6 +758,10 @@ const app = createApp({
             clearBank,
 
             // 训练方法
+            trainingTitle,
+            historyMistakes,
+            reviewHistory,
+            retryMistakes,
             startTraining,
             checkTrainingAnswers,
             endTraining,
