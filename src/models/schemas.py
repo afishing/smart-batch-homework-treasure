@@ -38,6 +38,7 @@ class CorrectionDetail(BaseModel):
 
 
 class CorrectionResponse(BaseModel):
+    is_example: bool = False                # 示例报告不会写入历史记录
     id: str
     filename: str
     result: str                            # Markdown 格式的批改结果

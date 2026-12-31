@@ -67,27 +67,6 @@ MOCK_EXAM_QUESTIONS = [
     {"question_no": "3", "question_text": "下列哪一个是平行四边形的判定条件？", "standard_answer": "B", "analysis": "对边平行且相等。"},
 ]
 
-MOCK_CORRECTION_DETAILS = [
-    {
-        "question_no": "1", "question_text": "π 保留两位小数等于？",
-        "student_answer": "3.14", "standard_answer": "3.14",
-        "is_correct": True, "score": 4, "full_score": 4,
-        "analysis": "答案正确。",
-    },
-    {
-        "question_no": "2", "question_text": "2 + 2 × 2 = ?",
-        "student_answer": "5", "standard_answer": "6",
-        "is_correct": False, "score": 2, "full_score": 4,
-        "analysis": "先乘后加的运算顺序未正确应用，过程部分分。",
-    },
-    {
-        "question_no": "3", "question_text": "判定平行四边形",
-        "student_answer": "B", "standard_answer": "B",
-        "is_correct": True, "score": 4, "full_score": 4,
-        "analysis": "概念掌握到位。",
-    },
-]
-
 
 # =====================================================================
 # 工具
@@ -299,27 +278,30 @@ async def correct_homework(
             raise HTTPException(status_code=404, detail="指定的试题不存在")
         standard_answers = [q.model_dump() for q in exam.questions]
 
+    correction_id = str(uuid.uuid4())
     result_text = ""
-    score: Optional[int] = 85
-    details_objs: list[CorrectionDetail] = []
-
     if AGENT_AVAILABLE and homework_agent is not None:
         try:
             result_text = await homework_agent.correct(file_path, standard_answers=standard_answers)
-            score = getattr(homework_agent, "last_score", None) or score
-            raw_details = getattr(homework_agent, "last_details", None) or []
-            details_objs = _details_from_dicts(raw_details)
         except Exception:
-            result_text = MOCK_CORRECTION_RESULT
-            if standard_answers:
-                details_objs = _details_from_dicts(MOCK_CORRECTION_DETAILS)
-    else:
-        result_text = MOCK_CORRECTION_RESULT
-        if standard_answers:
-            details_objs = _details_from_dicts(MOCK_CORRECTION_DETAILS)
+            # Keep the demo available, but never save sample grades as student results.
+            pass
 
-    correction_id = str(uuid.uuid4())
     created_at = datetime.now()
+    if not isinstance(result_text, str) or not result_text.strip():
+        return CorrectionResponse(
+            id=correction_id,
+            filename=file.filename or "unknown",
+            result="> **示例报告**：本次未能完成批改，以下内容与上传的作业无关。\n\n"
+                   + MOCK_CORRECTION_RESULT,
+            is_example=True,
+            exam_id=exam.id if exam else None,
+            created_at=created_at,
+        )
+
+    score = getattr(homework_agent, "last_score", None)
+    details_objs = _details_from_dicts(getattr(homework_agent, "last_details", None) or [])
+    summary = f"总分 {score} 分" if score is not None else "未识别到总分"
 
     # 生成并保存批改记录文件
     record_md = _build_record_markdown(
@@ -337,7 +319,7 @@ async def correct_homework(
         id=correction_id,
         filename=file.filename or "unknown",
         score=score,
-        summary=f"作业批改完成，总分 {score} 分。" + (f"（基于试题 {exam.filename}）" if exam else ""),
+        summary=f"作业批改完成，{summary}。" + (f"（基于试题 {exam.filename}）" if exam else ""),
         result=result_text,
         exam_id=exam.id if exam else None,
         details=details_objs or None,
