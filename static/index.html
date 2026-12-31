@@ -7,7 +7,7 @@
     <!-- Element Plus CSS -->
     <link rel="stylesheet" href="https://unpkg.com/element-plus/dist/index.css">
     <!-- 自定义样式 -->
-    <link rel="stylesheet" href="/static/css/style.css?v=8">
+    <link rel="stylesheet" href="/static/css/style.css?v=9">
 </head>
 <body>
     <div id="app">
@@ -24,27 +24,32 @@
             <!-- 左侧导航栏 -->
             <aside class="app-sidebar">
                 <nav class="sidebar-nav">
-                    <div class="nav-item" :class="{ active: activeNav === 'home' }" @click="activeNav = 'home'">
+                    <button type="button" class="nav-item" :class="{ active: activeNav === 'home' }"
+                            :aria-current="activeNav === 'home' ? 'page' : null" @click="onNavSelect('home')">
                         <el-icon :size="20"><edit /></el-icon>
                         <span>作业批改</span>
-                    </div>
-                    <div class="nav-item" :class="{ active: activeNav === 'exam-history' }" @click="activeNav = 'exam-history'">
+                    </button>
+                    <button type="button" class="nav-item" :class="{ active: activeNav === 'exam-history' }"
+                            :aria-current="activeNav === 'exam-history' ? 'page' : null" @click="onNavSelect('exam-history')">
                         <el-icon :size="20"><folder-opened /></el-icon>
                         <span>历史题目</span>
-                    </div>
-                    <div class="nav-item" :class="{ active: activeNav === 'question-bank' }" @click="activeNav = 'question-bank'">
+                    </button>
+                    <button type="button" class="nav-item" :class="{ active: activeNav === 'question-bank' }"
+                            :aria-current="activeNav === 'question-bank' ? 'page' : null" @click="onNavSelect('question-bank')">
                         <el-icon :size="20"><collection /></el-icon>
                         <span>题库</span>
-                    </div>
-                    <div class="nav-item" :class="{ active: activeNav === 'training' }" @click="activeNav = 'training'">
+                    </button>
+                    <button type="button" class="nav-item" :class="{ active: activeNav === 'training' }"
+                            :aria-current="activeNav === 'training' ? 'page' : null" @click="onNavSelect('training')">
                         <el-icon :size="20"><trophy /></el-icon>
                         <span>训练</span>
-                    </div>
+                    </button>
                 </nav>
             </aside>
 
             <!-- 右侧内容区 -->
             <main class="app-main">
+            <el-alert v-if="bankWarning" class="bank-warning" :title="bankWarning" type="warning" show-icon :closable="false"></el-alert>
             <!-- 试题管理面板 -->
             <el-card v-if="activeNav === 'home'" class="exam-card" shadow="hover" style="margin-bottom:24px;">
                 <template #header>
@@ -65,7 +70,7 @@
 
                     <el-select v-model="selectedExamId" placeholder="选择已有试题" clearable style="width:320px;"
                                @change="onExamChange">
-                        <el-option v-for="e in exams" :key="e.id" :label="e.filename + ' (' + e.questions.length + '题)'" :value="e.id" />
+                        <el-option v-for="e in exams" :key="e.id" :label="e.filename + ' (' + e.questions.length + '题)'" :value="e.id"></el-option>
                     </el-select>
 
                     <el-button @click="fetchExams" text type="primary">
@@ -90,7 +95,7 @@
                         <el-table-column label="序号" width="80">
                             <template #default="{ $index }">{{ $index + 1 }}</template>
                         </el-table-column>
-                        <el-table-column prop="analysis" label="解题要点" />
+                        <el-table-column prop="analysis" label="解题要点"></el-table-column>
                     </el-table>
                 </div>
             </el-card>
@@ -144,8 +149,7 @@
                                         class="preview-image" 
                                         :preview-src-list="previewUrls" 
                                         :initial-index="index"
-                                        hide-on-click-modal
-                                    />
+                                        hide-on-click-modal></el-image>
                                     <div class="preview-overlay">
                                         <el-button type="danger" circle size="small" @click.stop="removeFile(index)">
                                             <el-icon><close /></el-icon>
@@ -194,11 +198,11 @@
                         </template>
                         
                         <div v-if="!correctionResult && !isLoading" class="empty-result">
-                            <el-empty description="请先上传作业图片并点击批改" />
+                            <el-empty description="请先上传作业图片并点击批改"></el-empty>
                         </div>
                         
                         <div v-else-if="isLoading && !correctionResult" class="loading-result">
-                            <el-skeleton :rows="12" animated />
+                            <el-skeleton :rows="12" animated></el-skeleton>
                         </div>
                         
                         <div v-else class="markdown-body" v-html="renderedResult"></div>
@@ -221,7 +225,7 @@
                     </template>
 
                     <div v-if="allQuestions.length === 0" class="empty-history">
-                        <el-empty description="暂无历史题目，上传试题图片后会自动保存" />
+                        <el-empty description="暂无历史题目，上传试题图片后会自动保存"></el-empty>
                     </div>
 
                     <div v-else class="question-history-list">
@@ -273,7 +277,7 @@
                     </template>
 
                     <div v-if="questionBank.length === 0" class="empty-history">
-                        <el-empty description="题库为空，可从“历史题目”中添加题目" />
+                        <el-empty description="题库为空，可从“历史题目”中添加题目"></el-empty>
                     </div>
 
                     <div v-else class="question-history-list">
@@ -283,9 +287,11 @@
                                 <div class="question-history-text">{{ q.question_text || '（无题干）' }}</div>
                                 <div class="question-history-meta">
                                     <el-tag size="small" type="info" effect="plain">{{ q.examFilename }}</el-tag>
+                                    <el-tag v-if="reviewLabel(q)" size="small" type="warning">{{ reviewLabel(q) }}</el-tag>
                                     <span class="question-history-answer" v-if="q.standard_answer">答案：{{ q.standard_answer }}</span>
                                 </div>
                             </div>
+                            <el-button v-if="q.review" type="primary" size="small" text @click="stopReview(idx)">取消复习</el-button>
                             <el-button type="danger" size="small" text @click="removeFromBank(idx)">
                                 <el-icon><delete /></el-icon>移除
                             </el-button>
@@ -301,21 +307,31 @@
                     <template #header>
                         <div class="card-header">
                             <el-icon><trophy /></el-icon>
-                            <span>随机训练</span>
+                            <span>训练与复习</span>
                         </div>
                     </template>
                     <div v-if="questionBank.length === 0" class="empty-history">
-                        <el-empty description="题库为空，请先从“历史题目”中添加题目到题库" />
+                        <el-empty description="题库为空，请先从“历史题目”中添加题目到题库"></el-empty>
                     </div>
                     <div v-else class="training-start-area">
                         <div class="training-start-info">
-                            <p>题库中共有 <strong>{{ questionBank.length }}</strong> 道题目，将乱序出题。</p>
+                            <p>题库有 <strong>{{ readyCount }}</strong> 道题具备题干和标准答案。</p>
                             <el-form-item label="出题数量" style="margin-top:16px;">
-                                <el-input-number v-model="trainingCount" :min="1" :max="questionBank.length" size="default" />
+                                <el-input-number v-model="trainingCount" :min="1" :max="Math.max(1, readyCount)" size="default"></el-input-number>
                             </el-form-item>
                         </div>
-                        <el-button type="primary" size="large" @click="startTraining" style="margin-top:20px;">
-                            <el-icon><video-play /></el-icon>开始训练
+                        <div class="review-plan">
+                            <h3>错题复习</h3>
+                            <p v-if="plannedQuestions.length">共 {{ plannedQuestions.length }} 题，按到期时间从早到晚出题。</p>
+                            <p v-else>对答案后，选择「错题加入复习计划」即可安排复习。</p>
+                            <p>在到期复习中答对后，间隔依次为 1、3、7、14、30 天。答错可立即重练。计划仅保存在当前浏览器。</p>
+                            <el-button v-if="plannedQuestions.length" type="primary" size="large"
+                                       @click="startDueReview" :disabled="!dueQuestions.length">
+                                {{ dueQuestions.length ? '开始到期复习（' + dueQuestions.length + '）' : '今天已完成' }}
+                            </el-button>
+                        </div>
+                        <el-button :disabled="!readyCount" type="primary" plain size="large" @click="startTraining">
+                            <el-icon><video-play /></el-icon>开始随机训练
                         </el-button>
                     </div>
                 </el-card>
@@ -347,7 +363,7 @@
                             </div>
                             <div class="training-answer-area">
                                 <el-input v-model="q._userAnswer" :placeholder="trainingChecked ? '' : '请输入你的答案'"
-                                          :disabled="trainingChecked" size="default" />
+                                          :disabled="trainingChecked" size="default"></el-input>
                             </div>
                             <div v-if="trainingChecked" class="training-result-area">
                                 <div class="training-result-row">
@@ -369,11 +385,15 @@
                         </el-button>
                     </div>
                     <div class="training-actions" v-else>
+                        <el-button v-if="!reviewRound && trainingScore < trainingQuestions.length" type="primary"
+                                   size="large" @click="planMistakes" :disabled="plannedThisRound">
+                            {{ plannedThisRound ? '已加入复习计划' : '错题加入复习计划' }}
+                        </el-button>
                         <el-button v-if="trainingScore < trainingQuestions.length" type="warning" size="large" @click="retryMistakes">
                             只练错题（{{ trainingQuestions.length - trainingScore }}）
                         </el-button>
-                        <el-button v-if="questionBank.length" type="primary" size="large" @click="startTraining">
-                            <el-icon><refresh /></el-icon>再来一组
+                        <el-button v-if="readyCount" type="primary" size="large" @click="startTraining">
+                            <el-icon><refresh /></el-icon>随机再练
                         </el-button>
                     </div>
                 </template>
@@ -392,7 +412,7 @@
                 </template>
                 
                 <div v-if="history.length === 0" class="empty-history">
-                    <el-empty description="暂无批改记录" />
+                    <el-empty description="暂无批改记录"></el-empty>
                 </div>
                 
                 <el-timeline v-else>
@@ -432,16 +452,16 @@
         <el-dialog v-model="answerEditorVisible" title="编辑标准答案" width="760px" :close-on-click-modal="false">
             <el-table :data="editingQuestions" size="small" border>
                 <el-table-column prop="question_no" label="题号" width="90">
-                    <template #default="{ row }"><el-input v-model="row.question_no" size="small" /></template>
+                    <template #default="{ row }"><el-input v-model="row.question_no" size="small"></el-input></template>
                 </el-table-column>
                 <el-table-column label="题干">
-                    <template #default="{ row }"><el-input v-model="row.question_text" size="small" type="textarea" :autosize="{minRows:1,maxRows:4}" /></template>
+                    <template #default="{ row }"><el-input v-model="row.question_text" size="small" type="textarea" :autosize="{minRows:1,maxRows:4}"></el-input></template>
                 </el-table-column>
                 <el-table-column label="标准答案" width="220">
-                    <template #default="{ row }"><el-input v-model="row.standard_answer" size="small" type="textarea" :autosize="{minRows:1,maxRows:4}" /></template>
+                    <template #default="{ row }"><el-input v-model="row.standard_answer" size="small" type="textarea" :autosize="{minRows:1,maxRows:4}"></el-input></template>
                 </el-table-column>
                 <el-table-column label="解题要点">
-                    <template #default="{ row }"><el-input v-model="row.analysis" size="small" type="textarea" :autosize="{minRows:1,maxRows:4}" /></template>
+                    <template #default="{ row }"><el-input v-model="row.analysis" size="small" type="textarea" :autosize="{minRows:1,maxRows:4}"></el-input></template>
                 </el-table-column>
                 <el-table-column label="操作" width="70">
                     <template #default="{ $index }">
@@ -459,7 +479,7 @@
         </el-dialog>
 
         <!-- 回到顶部 -->
-        <el-backtop :visibility-height="200" />
+        <el-backtop :visibility-height="200"></el-backtop>
     </div>
 
     <!-- CDN 引入 -->
@@ -469,6 +489,6 @@
     <script src="https://unpkg.com/@element-plus/icons-vue/dist/index.iife.min.js"></script>
     <script src="https://cdn.jsdelivr.net/npm/marked@12/marked.min.js"></script>
     <script>if(typeof marked==='undefined'&&typeof window.marked!=='undefined'){window.marked=window.marked;}</script>
-    <script src="/static/js/app.js?v=8"></script>
+    <script src="/static/js/app.js?v=9"></script>
 </body>
 </html>

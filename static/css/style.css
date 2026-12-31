@@ -96,6 +96,9 @@ body {
 }
 
 .nav-item {
+    border: 0;
+    background: transparent;
+    font-family: inherit;
     display: flex;
     align-items: center;
     gap: 10px;
@@ -756,17 +759,19 @@ body {
 
 /* ==================== 响应式布局 ==================== */
 @media (max-width: 992px) {
-    .app-sidebar {
-        width: 60px;
+    .nav-item span {
+        font-size: 12px;
     }
 
-    .nav-item span {
-        display: none;
+    .app-sidebar {
+        width: 84px;
     }
 
     .nav-item {
         justify-content: center;
-        padding: 14px 8px;
+        flex-direction: column;
+        gap: 4px;
+        padding: 12px 4px;
     }
 
     .app-main {
@@ -867,12 +872,12 @@ body {
 }
 
 /* ==================== Element Plus 组件覆盖 ==================== */
-.el-button--primary {
+.el-button--primary:not(.is-text):not(.is-link):not(.is-plain):not(.is-disabled) {
     background: linear-gradient(135deg, #409eff 0%, #1a56db 100%);
     border: none;
 }
 
-.el-button--primary:hover {
+.el-button--primary:not(.is-text):not(.is-link):not(.is-plain):not(.is-disabled):hover {
     background: linear-gradient(135deg, #66b1ff 0%, #3b82f6 100%);
 }
 
@@ -892,4 +897,41 @@ body {
 
 .el-empty__description {
     color: var(--text-secondary);
+}
+
+/* 本机复习计划 */
+.bank-warning { margin-bottom: 16px; }
+.review-plan {
+    width: 100%;
+    max-width: 440px;
+    margin: 0 0 20px;
+    background: #f0f5ff;
+    border-radius: var(--border-radius);
+    padding: 18px;
+    color: #354968;
+    font-size: 14px;
+}
+.review-plan h3 { font-size: 16px; color: #1a56db; margin-bottom: 6px; }
+.review-plan p + p { margin-top: 6px; }
+.review-plan .el-button { width: 100%; margin-top: 16px; }
+.training-actions, .card-header, .question-history-meta, .training-result-row, .history-actions { flex-wrap: wrap; }
+.training-actions .el-button + .el-button { margin-left: 0; }
+.training-question-text, .training-correct-answer, .training-analysis { overflow-wrap: anywhere; min-width: 0; }
+
+@media (max-width: 768px) {
+    .app-layout { flex-direction: column; }
+    .app-sidebar { width: 100%; height: auto; top: 56px; }
+    .sidebar-nav { flex-direction: row; padding: 5px 6px; }
+    .nav-item { flex: 1; margin: 0; padding: 6px 0; }
+    .app-main { width: 100%; }
+    .exam-toolbar .el-select { max-width: 100%; }
+    .training-start-area { padding: 4px 0; }
+    .training-start-info .el-form-item { flex-direction: column; align-items: center; }
+    .training-start-info .el-form-item__label { padding: 0; }
+    .training-actions .el-button { flex: 1 1 180px; }
+    .question-history-item { flex-wrap: wrap; gap: 6px; }
+    .question-history-content { flex-basis: calc(100% - 48px); }
+    .question-history-meta .el-tag { max-width: 100%; min-width: 0; }
+    .question-history-meta .el-tag__content { overflow: hidden; text-overflow: ellipsis; }
+    .question-history-item > .el-button { margin-left: auto; }
 }

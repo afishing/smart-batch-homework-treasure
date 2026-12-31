@@ -31,10 +31,47 @@ const app = createApp({
         const viewingQuestion = ref(null);
 
         // 题库（localStorage 持久化）
-        const questionBank = ref(JSON.parse(localStorage.getItem('questionBank') || '[]'));
+        const bankWarning = ref('');
+        let bankReadable = true;
+        let bankSnapshot;
+        function readBank() {
+            try {
+                bankSnapshot = localStorage.getItem('questionBank');
+                const saved = JSON.parse(bankSnapshot ?? '[]');
+                if (!Array.isArray(saved) || saved.some(q => !q || typeof q !== 'object' || Array.isArray(q))) {
+                    throw new Error('题库数据格式无效');
+                }
+                return saved;
+            } catch {
+                bankReadable = false;
+                bankWarning.value = '暂时无法读取本机题库，已停止写入以保留原记录。请检查浏览器存储后刷新。';
+                return [];
+            }
+        }
+        const questionBank = ref(readBank());
 
-        function saveBank() {
-            localStorage.setItem('questionBank', JSON.stringify(questionBank.value));
+        function saveBank(next) {
+            if (!bankReadable) {
+                showMessage(bankWarning.value, 'warning');
+                return false;
+            }
+            try {
+                if (localStorage.getItem('questionBank') !== bankSnapshot) {
+                    bankWarning.value = '其他页面已修改本机题库。已保留最新记录，请刷新后重试。';
+                    showMessage(bankWarning.value, 'warning');
+                    return false;
+                }
+                const data = JSON.stringify(next);
+                localStorage.setItem('questionBank', data);
+                bankSnapshot = data;
+                questionBank.value = next;
+                bankWarning.value = '';
+                return true;
+            } catch {
+                bankWarning.value = '本次变更未保存，题库仍为上次状态。请检查浏览器存储空间。';
+                showMessage(bankWarning.value, 'error');
+                return false;
+            }
         }
 
         // 训练状态
@@ -44,6 +81,17 @@ const app = createApp({
         const trainingQuestions = ref([]);
         const trainingChecked = ref(false);
         const trainingScore = ref(0);
+        const reviewDays = [1, 3, 7, 14, 30];
+        const reviewTime = ref(Date.now());
+        const reviewRound = ref(false);
+        const plannedThisRound = ref(false);
+        const plannedQuestions = computed(() => questionBank.value.filter(q =>
+            canPractice(q) && Number.isFinite(q.review?.dueAt)
+        ));
+        const dueQuestions = computed(() => plannedQuestions.value
+            .filter(q => q.review.dueAt <= reviewTime.value)
+            .sort((a, b) => a.review.dueAt - b.review.dueAt));
+        const readyCount = computed(() => questionBank.value.filter(canPractice).length);
 
         // 将所有试卷的题目展平为单题列表
         const allQuestions = computed(() => {
@@ -486,6 +534,7 @@ const app = createApp({
         // ==================== 导航栏 ====================
 
         function onNavSelect(index) {
+            reviewTime.value = Date.now();
             activeNav.value = index;
         }
 
@@ -509,14 +558,12 @@ const app = createApp({
                 showMessage('该题目已在题库中', 'warning');
                 return;
             }
-            questionBank.value.push({ ...q });
-            saveBank();
+            if (!saveBank([...questionBank.value, { ...q }])) return;
             showMessage('已加入题库', 'success');
         }
 
         function removeFromBank(idx) {
-            questionBank.value.splice(idx, 1);
-            saveBank();
+            if (!saveBank(questionBank.value.filter((_, index) => index !== idx))) return;
             showMessage('已从题库移除', 'success');
         }
 
@@ -526,8 +573,7 @@ const app = createApp({
                 '确认清空',
                 { confirmButtonText: '清空', cancelButtonText: '取消', type: 'warning' }
             ).then(() => {
-                questionBank.value = [];
-                saveBank();
+                if (!saveBank([])) return;
                 showMessage('题库已清空', 'success');
             }).catch(() => {});
         }
@@ -543,19 +589,101 @@ const app = createApp({
             return a;
         }
 
+        function canPractice(q) {
+            return typeof q?.question_text === 'string' && q.question_text.trim() !== '' &&
+                typeof q.standard_answer === 'string' && q.standard_answer.trim() !== '';
+        }
+
+        function roundSize(max) {
+            return Math.min(Math.max(1, Math.floor(Number(trainingCount.value)) || 1), max);
+        }
+
         function startTraining() {
-            if (questionBank.value.length === 0) {
-                showMessage('题库为空，无法开始训练', 'warning');
+            if (trainingActive.value && !trainingChecked.value) return;
+            const ready = questionBank.value.filter(canPractice);
+            if (!ready.length) {
+                showMessage('暂无题干和标准答案都完整的题目', 'warning');
                 return;
             }
-            const count = Math.min(trainingCount.value, questionBank.value.length);
-            beginSession(shuffleArray(questionBank.value).slice(0, count), '随机训练');
+            beginSession(shuffleArray(ready).slice(0, roundSize(ready.length)), '随机训练');
         }
 
         function historyMistakes(item) {
-            return (item.details || []).filter(q =>
-                q.is_correct === false && q.question_text?.trim() && q.standard_answer?.trim()
-            );
+            if (!Array.isArray(item?.details)) return [];
+            return item.details.filter(q => canPractice(q) && q.is_correct === false);
+        }
+
+        function reviewKey(q) {
+            // 来自同一试卷、同一题干且标准答案一致才共用复习进度。
+            return JSON.stringify([q.examId ?? null, q.question_text.trim(), q.standard_answer.trim()]);
+        }
+
+        function planMistakes() {
+            if (!trainingChecked.value || reviewRound.value || plannedThisRound.value) return;
+            const missed = trainingQuestions.value.filter(q => !q._isCorrect && canPractice(q));
+            if (!missed.length) return;
+            const updates = new Map(missed.map(q => [reviewKey(q), q]));
+            const now = Date.now();
+            const next = questionBank.value.map(item => {
+                if (!canPractice(item) || !updates.delete(reviewKey(item))) return item;
+                return { ...item, review: { level: 0, dueAt: now } };
+            });
+            for (const q of updates.values()) {
+                // 不持久化提交的答案、原始批改记录或得分。
+                next.push({
+                    question_text: q.question_text,
+                    standard_answer: q.standard_answer,
+                    analysis: q.analysis,
+                    examId: q.examId,
+                    examFilename: q.examFilename || '批改错题',
+                    review: { level: 0, dueAt: now }
+                });
+            }
+            if (!saveBank(next)) return;
+            reviewTime.value = now;
+            plannedThisRound.value = true;
+            showMessage('已加入本机复习计划，可在训练页复习', 'success');
+        }
+
+        function stopReview(idx) {
+            if (!questionBank.value[idx]?.review) return;
+            const next = questionBank.value.slice();
+            const updated = { ...next[idx] };
+            delete updated.review;
+            next[idx] = updated;
+            if (saveBank(next)) showMessage('已取消复习，题目保留在题库中', 'success');
+        }
+
+        function startDueReview() {
+            if (trainingActive.value) return;
+            reviewTime.value = Date.now();
+            const due = dueQuestions.value;
+            if (!due.length) return;
+            beginSession(due.slice(0, roundSize(due.length)), '到期复习', true);
+            activeNav.value = 'training';
+        }
+
+        function updateSchedule() {
+            const checked = new Map(trainingQuestions.value.map(q => [reviewKey(q), q._isCorrect]));
+            const now = Date.now();
+            const next = questionBank.value.map(item => {
+                if (!item.review || !canPractice(item) || !checked.has(reviewKey(item))) return item;
+                if (!checked.get(reviewKey(item))) return { ...item, review: { level: 0, dueAt: now } };
+                const level = Math.min(reviewDays.length, Math.max(0,
+                    Number.isInteger(item.review.level) ? item.review.level : 0) + 1);
+                const date = new Date(now);
+                date.setHours(0, 0, 0, 0);
+                date.setDate(date.getDate() + reviewDays[level - 1]);
+                return { ...item, review: { level, dueAt: date.getTime() } };
+            });
+            reviewTime.value = now;
+            return saveBank(next);
+        }
+
+        function reviewLabel(q) {
+            if (!Number.isFinite(q.review?.dueAt)) return '';
+            if (q.review.dueAt <= reviewTime.value) return '待复习';
+            return new Date(q.review.dueAt).toLocaleDateString('zh-CN') + ' 复习';
         }
 
         function reviewHistory(item) {
@@ -572,12 +700,16 @@ const app = createApp({
         function retryMistakes() {
             if (!trainingChecked.value) return;
             const missed = trainingQuestions.value.filter(q => !q._isCorrect);
-            if (missed.length) beginSession(missed, '错题重练');
+            if (missed.length) beginSession(missed, '错题重练', reviewRound.value);
         }
 
-        function beginSession(questions, title) {
+        function beginSession(questions, title, scheduled = false) {
             trainingTitle.value = title;
+            plannedThisRound.value = false;
+            reviewRound.value = scheduled;
             trainingQuestions.value = questions.map(q => ({
+                examId: q.examId,
+                examFilename: q.examFilename,
                 question_text: q.question_text,
                 standard_answer: q.standard_answer,
                 analysis: q.analysis,
@@ -590,6 +722,7 @@ const app = createApp({
         }
 
         function checkTrainingAnswers() {
+            if (trainingChecked.value || !trainingActive.value) return;
             let score = 0;
             for (const q of trainingQuestions.value) {
                 const userAns = (q._userAnswer || '').trim().toLowerCase();
@@ -599,6 +732,7 @@ const app = createApp({
             }
             trainingScore.value = score;
             trainingChecked.value = true;
+            if (reviewRound.value && !updateSchedule()) return;
             showMessage(`得分：${score} / ${trainingQuestions.value.length}`, score === trainingQuestions.value.length ? 'success' : 'warning');
         }
 
@@ -758,7 +892,8 @@ const app = createApp({
             clearBank,
 
             // 训练方法
-            trainingTitle,
+            trainingTitle, bankWarning, readyCount, reviewRound, plannedThisRound,
+            plannedQuestions, dueQuestions, reviewLabel, startDueReview, planMistakes, stopReview,
             historyMistakes,
             reviewHistory,
             retryMistakes,
